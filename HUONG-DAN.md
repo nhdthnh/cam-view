@@ -46,6 +46,7 @@ Dữ liệu (đăng nhập, video, sao lưu) nằm trong thư mục `data` ở n
 
   Hikvision kết nối bằng cổng 8000 cần cài iVMS-4200 trên máy này.
 
+  Bấm nút mũi tên ở góc trên bảng điều khiển để thu gọn bảng thành một dải hẹp, hình rộng thêm; bấm lại mũi tên hoặc tên camera trên dải để mở. CamView nhớ lựa chọn này.
   Đầu ghi Hikvision, Dahua không báo camera có quay quét thì cũng có nút Bật quay quét để tự bật. Các lệnh quay gần đây và lỗi nằm trong `data/ptz.txt`.
 
   Đầu ghi Vantech không cho biết camera nào quay được, nên quản trị phải bấm Bật quay quét cho từng camera có động cơ. Chỉ dùng với camera IP gắn qua đầu ghi. Nếu đầu ghi không trả lời một lệnh quay, CamView ngưng gửi lệnh quay tới nó cho tới khi Thoát và mở lại.

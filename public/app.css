@@ -272,6 +272,11 @@ h2 { font-size: 17px; font-weight: 600; margin: 0; }
 #tourSecs { padding: 4px 6px; }
 #panel { width: 252px; flex: none; overflow: hidden auto; padding: 12px; border-left: 1px solid var(--line); background: var(--bg); }
 #panel h2 { font-size: 15px; font-weight: 600; margin: 0 0 10px; overflow-wrap: anywhere; }
+#panel .phead { display: flex; align-items: flex-start; gap: 6px; } #panel .phead > :first-child { flex: 1; min-width: 0; } #panel .phead .icon { flex: none; min-height: 28px; height: 28px; width: 28px; margin: -4px -4px 0 0; }
+#panel.mini { width: 40px; padding: 8px 4px; display: flex; flex-direction: column; align-items: center; gap: 8px; overflow: hidden; }
+#panel.mini .icon { width: 30px; min-height: 30px; height: 30px; }
+#panel .pname { writing-mode: vertical-rl; flex: 1; min-height: 0; width: 30px; padding: 6px 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; background: none; border: 0; color: var(--dim); font-size: 13px; justify-content: flex-start; }
+#panel .pname:hover { color: var(--text); }
 #panel fieldset { border: 0; border-top: 1px solid var(--line); margin: 0 0 12px; padding: 10px 0 0; display: grid; gap: 10px; min-width: 0; }
 #panel legend, .uedit legend { padding: 0 8px 0 0; font-weight: 600; }
 #panel .hint { margin: 0; }

@@ -35,16 +35,20 @@ const volume = () => pref.volume ?? 1;
 // ---------- vẽ bảng ----------
 function panelSync() { // gọi mỗi khi đổi camera đang chọn hoặc trạng thái đầu ghi
   const ch = selected, d = ch && devOf(ch), open = !!pref.panel && view === 'live'; $('#panel').hidden = !open; $('#panelBtn').setAttribute('aria-pressed', !!pref.panel); if (!open) { P.key = ''; dropPanel(); return; }
-  const t = tiles.get(ch), key = [ch, d && d.status, d && d.ptz, d && d.talk, can('ptz'), can('talk'), can('sound')].join(); if (key === P.key) { const w = $('#pWho'); if (w && d) w.textContent = fullName(ch); panelSound(t); return; }
+  $('#panel').classList.toggle('mini', !!pref.panelMini); const t = tiles.get(ch), key = [!!pref.panelMini, ch, d && d.status, d && d.ptz, d && d.talk, can('ptz'), can('talk'), can('sound')].join(); if (key === P.key) { const w = $('#pWho'); if (w && d) w.textContent = fullName(ch); panelSound(t); return; }
   P.key = key; P.ch = ch; P.info = null; P.error = ''; const n = ++P.ask; drawPanel();
-  if (d && d.ptz && d.status === 'ready' && can('ptz')) setTimeout(async () => { if (n !== P.ask) return; let r = null, error = ''; try { r = await quiet('ptzinfo', { ch }); } catch (e) { error = e.message; } if (n === P.ask) { P.info = r; P.error = error; drawPanel(); } }, 400);
+  if (!pref.panelMini && d && d.ptz && d.status === 'ready' && can('ptz')) setTimeout(async () => { if (n !== P.ask) return; let r = null, error = ''; try { r = await quiet('ptzinfo', { ch }); } catch (e) { error = e.message; } if (n === P.ask) { P.info = r; P.error = error; drawPanel(); } }, 400);
 }
 async function quiet(name, data) { const r = await fetch('/api/' + name, { method: 'POST', body: JSON.stringify(data) }), j = await r.json(); if (!r.ok) throw new Error(j.error); return j; }
 function dropPanel() { for (const b of $('#panel').querySelectorAll('button')) if (b.release) b.release(); $('#panel').replaceChildren(); }
 function panelSound(t) { const b = $('#pListen'); if (!b) return; const has = !!(t && t.cfg && t.cfg.audio); b.disabled = !has; b.setAttribute('aria-pressed', soundCh === P.ch); b.textContent = soundCh === P.ch ? 'Tắt tiếng' : 'Nghe tiếng'; $('#pNoSound').hidden = has || !t || !t.cfg; }
 function drawPanel() {
-  const box = $('#panel'); dropPanel(); const ch = P.ch, d = ch && devOf(ch); if (!d) return box.append(el('p', 'hint', 'Chọn một camera để điều khiển.'));
-  const who = el('h2', '', fullName(ch)); who.id = 'pWho'; box.append(who); if (d.status !== 'ready') return box.append(el('p', 'hint', 'Đầu ghi chưa kết nối.')); const c = P.info && P.info.caps;
+  const box = $('#panel'); dropPanel(); const ch = P.ch, d = ch && devOf(ch), fold = el('button', 'icon'); fold.type = 'button'; fold.id = 'pFold';
+  fold.innerHTML = `<svg><use href="#i-${pref.panelMini ? 'prev' : 'next'}"/></svg>`; fold.title = pref.panelMini ? 'Mở rộng bảng điều khiển' : 'Thu gọn bảng điều khiển'; fold.setAttribute('aria-expanded', !pref.panelMini); fold.onclick = foldPanel;
+  // Thu gọn: chỉ còn một dải hẹp bên phải, bấm vào là mở lại. Hình được rộng thêm.
+  if (pref.panelMini) { const name = el('button', 'pname', d ? fullName(ch) : 'Điều khiển'); name.type = 'button'; name.title = 'Mở rộng bảng điều khiển'; name.onclick = foldPanel; return box.append(fold, name); }
+  const top = el('div', 'phead'); box.append(top); if (!d) { top.append(el('p', 'hint', 'Chọn một camera để điều khiển.'), fold); return; }
+  const who = el('h2', '', fullName(ch)); who.id = 'pWho'; top.append(who, fold); if (d.status !== 'ready') return box.append(el('p', 'hint', 'Đầu ghi chưa kết nối.')); const c = P.info && P.info.caps;
   if (can('ptz')) {
     if (!d.ptz) box.append(section('Quay quét', el('p', 'hint', 'Đầu ghi này không có đường điều khiển PTZ mà CamView biết.')));
     else if (P.error) box.append(section('Quay quét', el('p', 'hint', P.error))); else if (!c) box.append(section('Quay quét', el('p', 'hint', 'Đang hỏi camera…')));
@@ -79,6 +83,7 @@ function drawSound(box, ch, d) {
   }
   box.append(section('Âm thanh', ...kids)); if (can('sound')) panelSound(tiles.get(ch));
 }
+function foldPanel() { pref.panelMini = !pref.panelMini; savePref(); panelSync(); layout(); for (const t of tiles.values()) t.place(); const b = $('#pFold'); if (b) b.focus(); }
 $('#panelBtn').onclick = () => { pref.panel = !pref.panel; savePref(); panelSync(); layout(); for (const t of tiles.values()) t.place(); };
 
 // ---------- mức dùng máy ----------
