@@ -153,7 +153,7 @@ function exportClip(ch, beg, secs) {
   const part = () => {
     if (stopped) return; if (at >= end) return all(); const from = at, to = Math.min(end, from + 3600); let cfgNow = null;
     base = `CH${String(ch).padStart(2, '0')}_${stamp(from * 1000)}`; r = x.r = openReader(d, chOf(ch), from, to);
-    r.on('config', (c) => { cfgNow = c; if (m && m.cfg && m.cfg.codec !== c.codec) close(); });
+    r.on('config', (c) => { cfgNow = c; if (m && m.cfg && m.cfg.codec !== c.codec) close(); }); r.on('audio', (a) => { if (m && !stopped) m.addAudio(a); });
     r.on('video', (f) => {
       if (stopped) return; if (!m && f.key && cfgNow) { base = `CH${String(ch).padStart(2, '0')}_${stamp((f.wall || from) * 1000)}`; m = new Mp4Writer(path.join(MEDIA, base + '.part'), cfgNow); m.cfg = cfgNow; } if (!m) return;
       if (m.error) { why = 'Không ghi được vào ổ đĩa'; stopped = true; r.stop(); return close().then(all); }
@@ -173,6 +173,7 @@ class Recorder {
   onStatus() {}
   onConfig() { this.cut(); }
   onBreak() { this.cut(); }
+  onAudio(a) { if (this.mp4 && !this.error) this.mp4.addAudio(a); }
   onVideo(f, c) {
     if (this.error) return;
     if (f.key && (!this.mp4 || Date.now() - this.start > SEGMENT)) {
