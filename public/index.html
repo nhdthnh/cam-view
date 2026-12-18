@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="vi" translate="no">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="google" content="notranslate">
+<title>CamView</title>
+<link rel="icon" href="/icon.svg">
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<svg hidden>
+  <symbol id="i-rec" viewBox="0 0 20 20"><circle cx="10" cy="10" r="5.5" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-shot" viewBox="0 0 20 20"><path d="M3 6.5h3l1.3-2h5.4l1.3 2h3v9H3z"/><circle cx="10" cy="10.8" r="2.7"/></symbol>
+  <symbol id="i-sound" viewBox="0 0 20 20"><path d="M3.5 8v4h2.8l3.7 3V5L6.300 8zM13 7.500a3.500 3.500 0 0 1 0 5M15 5.300a6.500 6.500 0 0 1 0 9.400"/></symbol>
+  <symbol id="i-full" viewBox="0 0 20 20"><path d="M3.500 7.500v-4h4M12.500 3.500h4v4M16.500 12.500v4h-4M7.500 16.500h-4v-4"/></symbol>
+  <symbol id="i-one" viewBox="0 0 20 20"><rect x="3" y="4.500" width="14" height="11" rx="1"/></symbol>
+  <symbol id="i-zin" viewBox="0 0 20 20"><circle cx="8.500" cy="8.500" r="5"/><path d="M12.200 12.200l4.300 4.300M8.500 6.300v4.400M6.300 8.500h4.400"/></symbol>
+  <symbol id="i-zout" viewBox="0 0 20 20"><circle cx="8.500" cy="8.500" r="5"/><path d="M12.200 12.200l4.300 4.300M6.300 8.500h4.400"/></symbol>
+  <symbol id="i-ptz" viewBox="0 0 20 20"><circle cx="10" cy="10" r="2"/><path d="M10 3v3M10 14v3M3 10h3M14 10h3M8.500 4.500L10 3l1.500 1.500M8.500 15.500L10 17l1.500-1.500M4.500 8.500L3 10l1.500 1.500M15.500 8.500L17 10l-1.500 1.500"/></symbol>
+  <symbol id="i-prev" viewBox="0 0 20 20"><path d="M12 4.500 6.500 10l5.500 5.500"/></symbol>
+  <symbol id="i-next" viewBox="0 0 20 20"><path d="M8 4.500l5.500 5.500L8 15.500"/></symbol>
+  <symbol id="i-tour" viewBox="0 0 20 20"><path d="M4 8a6.500 6.500 0 0 1 11.500-1.500M16 3.500v3.300h-3.300M16 12a6.500 6.500 0 0 1-11.500 1.500M4 16.500v-3.300h3.300"/></symbol>
+  <symbol id="i-edit" viewBox="0 0 20 20"><path d="M4 16l.7-3.300L13 4.400l2.600 2.600-8.300 8.300z"/></symbol>
+  <symbol id="i-down" viewBox="0 0 20 20"><path d="M10 3.500v9M6.500 9.500l3.500 3.500 3.500-3.500M4 16.500h12"/></symbol>
+  <symbol id="i-add" viewBox="0 0 20 20"><path d="M10 4.500v11M4.500 10h11"/></symbol>
+  <symbol id="i-close" viewBox="0 0 20 20"><path d="M5.500 5.500l9 9M14.500 5.500l-9 9"/></symbol>
+  <symbol id="i-del" viewBox="0 0 20 20"><path d="M4 6h12M8 6V4h4v2M5.500 6l.7 10.500h7.600L14.500 6"/></symbol>
+</svg>
+
+<main id="signin" class="gate" hidden>
+  <form id="signForm">
+    <h1>Đăng nhập CamView</h1>
+    <label class="f"><span>Tên đăng nhập</span><input name="name" autocomplete="username" required spellcheck="false"></label>
+    <label class="f"><span>Mật khẩu</span><input name="pass" type="password" autocomplete="current-password" required></label>
+    <p id="signError" class="uerr" role="alert" hidden></p>
+    <button class="primary" type="submit">Đăng nhập</button>
+  </form>
+</main>
+<main id="nothing" class="gate" hidden><p>Tài khoản này chưa được cho xem camera nào. Hãy liên hệ người quản trị CamView.</p><button id="otherUser">Đăng nhập tài khoản khác</button></main>
+
+<main id="login" hidden>
+  <form id="loginForm" autocomplete="off">
+    <h1 id="formTitle">Kết nối đầu ghi</h1>
+    <label>Tên gợi nhớ (không bắt buộc)<input name="label" maxlength="40" placeholder="Ví dụ: Kho, Cửa hàng 1" spellcheck="false"></label>
+    <div class="row">
+      <label class="grow">Địa chỉ IP<input name="host" required placeholder="192.168.1.101" spellcheck="false"></label>
+      <label>Cổng web<input name="httpPort" type="number" min="1" max="65535" value="80"></label>
+    </div>
+    <div><button type="button" id="scan">Tìm trong mạng</button><ul id="found"></ul></div>
+    <div class="row">
+      <label class="grow">Tên đăng nhập<input name="user" required spellcheck="false"></label>
+      <label class="grow">Mật khẩu<input name="pass" type="password" autocomplete="off"></label>
+    </div>
+    <div class="row">
+      <label class="grow">Số kênh (nếu đầu ghi không tự báo)<select name="channels"><option>4</option><option selected>8</option><option>16</option><option>32</option><option>64</option></select></label>
+      <label>Cổng RTSP<input name="rtspPort" type="number" min="1" max="65535" value="554"></label>
+    </div>
+    <details>
+      <summary>Đường dẫn RTSP riêng</summary>
+      <label>Để trống để phần mềm tự dò<input name="custom" spellcheck="false" placeholder="/ch{ch2}/{s}"></label>
+      <p class="hint">{ch} là số kênh, {ch2} là số kênh hai chữ số, {s} là 0 cho luồng chính và 1 cho luồng phụ.</p>
+      <label class="check"><input type="checkbox" name="rescan"> Dò lại đường dẫn từ đầu</label>
+    </details>
+    <label class="check"><input type="checkbox" name="remember" checked> Nhớ mật khẩu trên máy này (Windows mã hoá)</label>
+    <p id="loginError" role="alert" hidden></p>
+    <div class="row"><button class="primary grow" type="submit">Kết nối</button><button type="button" id="formBack" hidden>Quay lại</button></div>
+    <div id="progress" hidden>
+      <ol id="log"></ol>
+      <button type="button" id="cancel">Huỷ</button>
+    </div>
+  </form>
+</main>
+
+<div id="app" hidden>
+  <header>
+    <nav role="tablist">
+      <button role="tab" data-view="live" aria-selected="true">Trực tiếp</button>
+      <button role="tab" data-view="library" aria-selected="false">Xem lại</button>
+      <button role="tab" data-admin data-view="config" aria-selected="false">Cấu hình</button>
+    </nav>
+    <span id="devName"></span>
+    <span id="machine"></span>
+    <time id="clock"></time>
+    <button id="usersBtn" data-admin>Người dùng</button>
+    <button id="addDev" data-admin>Thêm đầu ghi</button>
+    <button id="passBtn" hidden>Đổi mật khẩu</button>
+    <button id="logout" hidden></button>
+    <button id="updBtn" class="primary" hidden></button>
+    <button id="quit">Thoát</button>
+  </header>
+  <aside>
+    <div id="finder"><input id="find" type="search" placeholder="Tìm camera" aria-label="Tìm camera" spellcheck="false"><select id="findOn" aria-label="Lọc camera"><option value="all">Tất cả</option><option value="on">Có kết nối</option><option value="rec">Đang ghi</option></select></div>
+    <div id="cams"></div>
+    <button id="recAll">Ghi tất cả camera</button>
+  </aside>
+  <section id="live">
+    <div id="views" aria-label="Chọn view"></div>
+    <div id="stage"><div id="grid"></div><div id="panel" aria-label="Điều khiển camera" hidden></div></div>
+    <p id="asleep" hidden>Đã ngưng lấy hình để tiết kiệm băng thông. Bấm vào cửa sổ này để xem tiếp. <span id="asleepQuit"></span></p>
+    <footer>
+      <div class="group" id="layouts" aria-label="Kiểu chia ô"></div>
+      <div class="group">
+        <button id="back" title="Trở lại lưới nhiều camera (Esc)" hidden>Về lưới</button>
+        <button class="icon" id="prev" title="Trang trước (←)"><svg><use href="#i-prev"/></svg></button>
+        <span id="page"></span>
+        <button class="icon" id="next" title="Trang sau (→)"><svg><use href="#i-next"/></svg></button>
+        <button class="icon" id="tour" title="Tự chuyển trang" aria-pressed="false"><svg><use href="#i-tour"/></svg></button>
+        <select id="tourSecs" aria-label="Thời gian mỗi trang"><option value="5">5 giây</option><option value="10">10 giây</option><option value="15">15 giây</option><option value="30">30 giây</option><option value="60">1 phút</option></select>
+      </div>
+      <div class="group right">
+        <label>Chất lượng <select id="quality"><option value="auto">Tự động</option><option value="sub">Nhẹ (luồng phụ)</option><option value="main">Nét (luồng chính)</option></select></label>
+        <label title="Ngừng lấy hình trực tiếp để tiết kiệm băng thông. Việc ghi hình về máy vẫn tiếp tục.">Ngưng hình <select id="pause"><option value="blur">Khi dùng cửa sổ khác</option><option value="hidden">Chỉ khi thu nhỏ</option></select></label>
+        <label title="Thoát hẳn CamView khi đã ngưng hình quá thời gian này. Đang ghi hình thì không thoát.">Tự thoát <select id="quitAfter"><option value="3">Sau 3 phút</option><option value="10">Sau 10 phút</option><option value="30">Sau 30 phút</option><option value="0">Không</option></select></label>
+        <label>Khung hình <select id="fit"><option value="contain">Giữ tỉ lệ</option><option value="fill">Lấp đầy ô</option></select></label>
+        <button id="panelBtn" title="Quay quét, điểm nhớ, nghe và nói" aria-pressed="false"><svg><use href="#i-ptz"/></svg>Điều khiển</button>
+        <button class="icon" id="full" title="Toàn màn hình (F)"><svg><use href="#i-full"/></svg></button>
+      </div>
+    </footer>
+  </section>
+  <section id="library" hidden>
+    <div id="source"><button data-src="dvr">Trên đầu ghi</button><button data-src="pc">Trên máy này</button></div>
+    <div id="dvr">
+      <div id="dvrView"></div>
+      <div class="bar">
+        <label>Camera <select id="dCam"></select></label>
+        <label>Ngày <input type="date" id="dDay"></label>
+        <label>Giờ <input type="time" id="dTime" step="1"></label>
+        <button id="dGo" class="primary">Xem</button>
+        <button id="dPause">Tạm dừng</button>
+        <button data-skip="-60">−1 phút</button><button data-skip="-10">−10 giây</button><button data-skip="10">+10 giây</button><button data-skip="60">+1 phút</button>
+        <label>Tốc độ <select id="dSpeed"><option value="0.5">0,5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option><option value="8">8×</option></select></label>
+      </div>
+      <div id="dTrack" title="Bấm để nhảy tới giờ"><i></i><span></span></div>
+      <div class="hours" id="dHours"></div>
+      <div class="bar">
+        <button id="dShot">Chụp ảnh</button>
+        <label>Tải về máy <select id="dLen"><option value="60">1 phút</option><option value="300" selected>5 phút</option><option value="900">15 phút</option><option value="3600">1 giờ</option></select></label>
+        <button id="dExport">Tải từ giờ đang xem</button>
+        <strong id="dNow"></strong>
+      </div>
+    </div>
+    <div id="pc">
+    <div id="player">
+      <video id="video" controls hidden></video>
+      <img id="photo" alt="" hidden>
+      <p id="playerEmpty"></p>
+    </div>
+    <div id="playbar">
+      <strong id="playName"></strong>
+      <label>Tốc độ <select id="speed"><option value="0.25">0,25×</option><option value="0.5">0,5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option><option value="8">8×</option></select></label>
+      <button id="step">Từng khung</button>
+      <a id="download" class="btn" download>Tải về</a>
+      <button id="remove">Xoá</button>
+    </div>
+    <div id="libhead">
+      <label>Ngày <select id="day"></select></label>
+      <button id="folder">Mở thư mục lưu</button>
+    </div>
+    <div id="timeline"></div>
+    <ul id="files"></ul>
+    </div>
+  </section>
+  <section id="config" hidden>
+    <div id="cMain">
+      <div class="bar">
+        <select id="cDev" aria-label="Chọn đầu ghi" hidden></select>
+        <span id="cMode"><button data-mode="cam" aria-pressed="true">Camera</button><button data-mode="dvr" aria-pressed="false">Đầu ghi</button></span>
+        <button id="cReload">Đọc lại</button>
+        <button id="cUndo">Hoàn tác lần lưu</button>
+        <span id="cTotal"></span>
+        <span id="cBusy" role="status"></span>
+        <span id="cClock"></span>
+        <button id="cSetClock">Đặt theo máy tính</button>
+      </div>
+      <p id="cNote" role="alert" hidden></p>
+      <div id="dPane"></div>
+      <div id="cTable">
+        <table>
+          <thead><tr><th><input type="checkbox" id="cAll" aria-label="Chọn tất cả"></th><th>Kênh</th><th>Tên</th><th>Địa chỉ IP</th><th>Đang nhận</th><th>Bitrate</th><th>Mỗi ngày</th><th>Luồng chính</th><th>Luồng phụ</th><th>Ghi liên tục</th></tr></thead>
+          <tbody id="cRows"></tbody>
+        </table>
+      </div>
+    </div>
+    <div id="cSide">
+      <h2 id="cWho"></h2>
+      <div id="cTabs"><button data-tab="stream">Phân giải, FPS</button><button data-tab="image">Hình ảnh</button><button data-tab="channel">Tên, ghi hình</button><button data-tab="net">IP, ngày giờ</button></div>
+      <div id="cPreview" hidden></div>
+      <form id="cForm"></form>
+      <button id="cSave" class="primary">Lưu vào đầu ghi</button>
+    </div>
+  </section>
+</div>
+<dialog id="users" aria-labelledby="usersTitle"><div class="dhead"><h2 id="usersTitle">Người dùng CamView</h2><button id="usersClose">Đóng</button></div><div id="usersBody"></div></dialog>
+<div id="toast" role="status"></div>
+<script src="/views.js"></script>
+<script src="/app.js"></script>
+<script src="/panel.js"></script>
+<script src="/config.js"></script>
+<script src="/dvr.js"></script>
+</body>
+</html>

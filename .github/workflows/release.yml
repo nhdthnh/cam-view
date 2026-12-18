@@ -1,0 +1,35 @@
+# Đẩy nhãn vX.Y.Z lên GitHub thì máy Windows của GitHub dựng CamView-Setup.exe và tạo Release.
+# CamView đã cài đọc Release mới nhất để tự cập nhật, nên mã SHA256 trong ghi chú là bắt buộc.
+name: Phat hanh
+on:
+  push:
+    tags: ['v*.*.*']
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Lay ghi chu cua nhan
+        shell: bash
+        run: git fetch --force origin "refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+      - name: Kiem tra so phien ban
+        shell: bash
+        run: |
+          v=$(node -p "require('./lib/version')")
+          [ "v$v" = "$GITHUB_REF_NAME" ] || { echo "Nhan $GITHUB_REF_NAME khac lib/version.js ($v)"; exit 1; }
+      - name: Dung bo cai
+        shell: bash
+        run: mkdir -p dist && node tools/build-setup.js dist/CamView-Setup.exe
+      - name: Tao Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          h=$(sha256sum dist/CamView-Setup.exe | cut -d' ' -f1)
+          { git tag -l --format='%(contents)' "$GITHUB_REF_NAME"; printf '\nSHA256: %s\n' "$h"; } > notes.md
+          gh release create "$GITHUB_REF_NAME" dist/CamView-Setup.exe --title "CamView ${GITHUB_REF_NAME#v}" --notes-file notes.md

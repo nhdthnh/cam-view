@@ -1,0 +1,5 @@
+# Dữ liệu từng máy: đăng nhập đầu ghi (đã mã hoá), video, nhật ký. Không bao giờ đưa lên.
+data/
+dist/
+*.exe
+node_modules/
