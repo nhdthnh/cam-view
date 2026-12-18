@@ -87,6 +87,7 @@ class Tile {
   }
   reset() { if (this.aac && this.aac.state !== 'closed') this.aac.close(); this.aac = null; if (this.dec && this.dec.state !== 'closed') this.dec.close(); this.dec = null; this.needKey = true; }
   say(state, text) { this.state = state; this.msg.textContent = text || ''; this.msg.hidden = !text; markCam(this.ch, state); }
+  hears() { return soundCh === this.ch; }
   info(m) {
     if (m.codec) { this.cfg = m; this.setup(); this.bSound.hidden = !m.audio || !can('sound'); if (this.ch === P.ch) panelSync(); if (soundCh === this.ch) this.ws.send('audio1'); }
     else if (m.state === 'error') { this.reset(); this.say('error', 'Không có hình. ' + m.text + '. Đang thử lại…'); }
@@ -112,7 +113,7 @@ class Tile {
   unsupported() { return /^hev/.test(this.cfg.codec) ? 'Máy này chưa giải mã được H.265. Hãy đổi luồng của camera sang H.264.' : 'Không hỗ trợ chuẩn hình ' + this.cfg.codec; }
   data(buf) {
     const v = new DataView(buf), t = v.getUint8(0);
-    if (t > 2) { if (soundCh !== this.ch) return; if (t !== 5) return playAudio(t, new Uint8Array(buf, 1)); if (!this.aac || this.aac.state !== 'configured') this.aac = this.cfg.aac && aacDecoder(this.cfg.aac); if (this.aac) this.aac.decode(new EncodedAudioChunk({ type: 'key', timestamp: performance.now() * 1000, data: new Uint8Array(buf, 1) })); return; }
+    if (t > 2) { if (!this.hears()) return; if (t !== 5) return playAudio(t, new Uint8Array(buf, 1)); if (!this.aac || this.aac.state !== 'configured') this.aac = this.cfg.aac && aacDecoder(this.cfg.aac); if (this.aac) this.aac.decode(new EncodedAudioChunk({ type: 'key', timestamp: performance.now() * 1000, data: new Uint8Array(buf, 1) })); return; }
     const d = this.dec; if (!d || d.state !== 'configured') return;
     if (d.decodeQueueSize > 30) this.needKey = true; // tụt lại quá xa: bỏ tới khung khoá kế
     if (this.needKey && t !== 1) return; this.needKey = false;
@@ -274,11 +275,15 @@ class DvrTile extends Tile {
     r.querySelector('.tools').replaceChildren(...this.zooms); this.cap.textContent = fullName(ch); this.open('main');
   }
   url() { return `ws://${location.host}/ws/playback?ch=${this.ch}&at=${this.at}`; }
-  open(s) { super.open(s); this.ws.onclose = () => { this.ws = null; this.say('error', 'Mất kết nối. Bấm Xem để thử lại.'); }; this.ws.onopen = () => this.ws && this.ws.send('speed:' + $('#dSpeed').value); }
+  hears() { return dSound; }
+  open(s) { super.open(s); this.ws.onclose = () => { this.ws = null; this.say('error', 'Mất kết nối. Bấm Xem để thử lại.'); }; this.ws.onopen = () => { if (!this.ws) return; this.ws.send('speed:' + $('#dSpeed').value); if (dSound) this.ws.send('audio1'); }; }
   say(state, text) { this.state = state; this.msg.textContent = text || ''; this.msg.hidden = !text; }
-  info(m) { if (m.time) { this.at = m.time; showAt(m.time); } else if (m.ended) { this.say('ended', m.ended); this.msg.style.background = '#0b0d0ecc'; } else if (m.state === 'connecting') this.say('connecting', 'Đang tìm bản ghi trên đầu ghi…'); else super.info(m); }
+  info(m) { if (m.time) { this.at = m.time; showAt(m.time); } else if (m.ended) { this.say('ended', m.ended); this.msg.style.background = '#0b0d0ecc'; } else if (m.state === 'connecting') this.say('connecting', 'Đang tìm bản ghi trên đầu ghi…'); else { super.info(m); if (m.codec) drawDvrSound(); } }
 }
-let dvr = null, dPaused = false;
+let dvr = null, dPaused = false, dSound = false;
+// Tiếng khi xem lại: camera phải có micro; tua nhanh hoặc chậm thì đầu bên kia tự tắt tiếng.
+function drawDvrSound() { const b = $('#dSound'), has = !!(dvr && dvr.cfg && dvr.cfg.audio); b.hidden = !can('sound'); b.disabled = !!dvr && !!dvr.cfg && !has; b.title = dvr && dvr.cfg && !has ? 'Bản ghi này không có tiếng (camera không có micro hoặc chưa bật ghi tiếng)' : 'Nghe tiếng của bản ghi. Chỉ có tiếng khi xem ở tốc độ 1×.'; b.setAttribute('aria-pressed', dSound); b.textContent = dSound ? 'Tắt tiếng' : 'Nghe tiếng'; }
+$('#dSound').onclick = () => { dSound = !dSound; if (dSound) { if (!actx) { actx = new AudioContext(); gain = actx.createGain(); gain.gain.value = volume(); gain.connect(actx.destination); } actx.resume(); } if (dvr && dvr.ws && dvr.ws.readyState === 1) dvr.ws.send(dSound ? 'audio1' : 'audio0'); drawDvrSound(); };
 const dayOf = (t) => { const d = new Date(t * 1000); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; }, clockOf = (t) => new Date(t * 1000).toTimeString().slice(0, 8);
 const wanted = () => Math.floor(new Date(`${$('#dDay').value}T${$('#dTime').value || '00:00:00'}`).getTime() / 1000);
 function showAt(t) {
@@ -287,7 +292,7 @@ function showAt(t) {
 }
 function playDvr(t) {
   if (!t) return toast('Hãy chọn ngày và giờ'); t = Math.min(t, Math.floor(Date.now() / 1000) - 15); stopDvr(); document.activeElement.blur(); showAt(t);
-  dvr = new DvrTile(+$('#dCam').value, t); $('#dvrView').replaceChildren(dvr.root); setPause(false);
+  if (!rangeSet) setRange(t); dvr = new DvrTile(+$('#dCam').value, t); $('#dvrView').replaceChildren(dvr.root); setPause(false);
 }
 function stopDvr() { if (dvr) { dvr.close(); dvr.root.remove(); dvr = null; } }
 function setPause(p) { dPaused = p; $('#dPause').textContent = p ? 'Tiếp tục' : 'Tạm dừng'; if (dvr && dvr.ws && dvr.ws.readyState === 1) dvr.ws.send(p ? 'pause' : 'play'); }
@@ -296,7 +301,7 @@ function speeds() { const d = devOf(+$('#dCam').value), slow = !!d && d.realtime
 function drawDvr() {
   const s = $('#dCam'), v = +s.value || selected, list = S.devices.filter((d) => d.playback);
   s.replaceChildren(...list.map((d) => { const g = el('optgroup'); g.label = devName(d); g.append(...camsOf(d).map((n) => { const o = el('option', '', camName(n)); o.value = n; return o; })); return g; })); s.value = v; if (!s.value && s.options.length) s.selectedIndex = 0; speeds();
-  if (!$('#dDay').value) showAt(Math.floor(Date.now() / 1000) - 600); if (!dvr) $('#dvrView').replaceChildren(el('div', 'tile')), ($('#dvrView .tile').append(el('div', 'msg', 'Chọn camera, ngày giờ rồi bấm Xem, hoặc bấm vào thanh thời gian.')));
+  if (!$('#dDay').value) showAt(Math.floor(Date.now() / 1000) - 600); if (!$('#dFrom').value) setRange(wanted()); drawDvrSound(); if (!dvr) $('#dvrView').replaceChildren(el('div', 'tile')), ($('#dvrView .tile').append(el('div', 'msg', 'Chọn camera, ngày giờ rồi bấm Xem, hoặc bấm vào thanh thời gian.')));
 }
 for (let i = 0; i <= 24; i += 2) $('#dHours').append(el('span', '', i + 'h'));
 $('#dGo').onclick = () => playDvr(wanted()); $('#dCam').onchange = () => { speeds(); if (dvr) playDvr(dvr.at); }; $('#dPause').onclick = () => dvr && setPause(!dPaused);
@@ -304,7 +309,17 @@ $('#dSpeed').onchange = (e) => { if (dvr && dvr.ws && dvr.ws.readyState === 1) d
 for (const b of document.querySelectorAll('[data-skip]')) b.onclick = () => playDvr((dvr ? dvr.at : wanted()) + +b.dataset.skip);
 $('#dTrack').onclick = (e) => { const b = $('#dTrack').getBoundingClientRect(), day = new Date(`${$('#dDay').value}T00:00:00`).getTime() / 1000; playDvr(Math.floor(day + ((e.clientX - b.left) / b.width) * 86399)); };
 $('#dShot').onclick = () => (dvr ? dvr.shot() : toast('Hãy mở một bản ghi trước'));
-$('#dExport').onclick = () => post('export', { ch: +$('#dCam').value, at: dvr ? dvr.at : wanted(), secs: +$('#dLen').value }).catch(() => {});
+// Tải theo khoảng ngày giờ. Hikvision, Dahua gửi bản ghi theo tốc độ thật nên tải 1 giờ mất khoảng 1 giờ.
+const local = (t) => { const d = new Date(t * 1000); return `${dayOf(t)}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`; }, fromLocal = (v) => Math.floor(new Date(v).getTime() / 1000);
+function setRange(t) { $('#dFrom').value = local(t); $('#dTo').value = local(Math.min(t + 300, Math.floor(Date.now() / 1000) - 15)); }
+let rangeSet = false; for (const k of ['#dFrom', '#dTo']) $(k).oninput = () => { rangeSet = true; }; // tự sửa khoảng thì thôi tự đặt theo giờ đang xem
+$('#dHere').onclick = () => setRange(dvr ? dvr.at : wanted());
+$('#dExport').onclick = async () => {
+  const a = fromLocal($('#dFrom').value), b = fromLocal($('#dTo').value); if (!(a > 0) || !(b > 0)) return toast('Hãy chọn giờ bắt đầu và kết thúc'); if (b - a < 10) return toast('Giờ kết thúc phải sau giờ bắt đầu');
+  if (b - a > 7 * 86400) return toast('Mỗi lần tải tối đa 7 ngày'); const h = (b - a) / 3600;
+  try { const r = await post('export', { ch: +$('#dCam').value, at: a, to: b }); if (r.realtime && h >= 0.5) toast(`Đầu ghi này gửi bản ghi theo tốc độ thật: tải ${h >= 1 ? h.toFixed(1).replace('.0', '') + ' giờ' : Math.round(h * 60) + ' phút'} mất khoảng chừng ấy thời gian. Tệp nằm trong mục Trên máy.`); } catch {}
+};
+$('#dStop').onclick = () => S.exporting && confirm('Dừng tải? Các giờ đã tải xong vẫn được giữ.') && post('exportstop', { ch: S.exporting.ch }).catch(() => {});
 let src = 'dvr';
 function showSrc(s) { const any = S.devices.some((d) => d.playback); if (!any) s = 'pc'; src = s; $('#source').hidden = !any; $('#dvr').hidden = s !== 'dvr'; $('#pc').hidden = s !== 'pc'; for (const b of $('#source').children) b.setAttribute('aria-pressed', b.dataset.src === s); if (s === 'dvr') { $('#video').pause(); drawDvr(); } else { stopDvr(); loadLib(); } }
 for (const b of $('#source').children) b.onclick = () => showSrc(b.dataset.src);
@@ -331,9 +346,10 @@ function play(x) {
   cur = x && x.file; const v = $('#video'), p = $('#photo'), url = x && '/media/' + x.file, mp4 = x && x.type === 'mp4';
   v.pause(); v.hidden = !mp4; p.hidden = !x || mp4; if (mp4) { v.src = url; v.playbackRate = +$('#speed').value; v.play().catch(() => {}); } else v.removeAttribute('src'); if (x && !mp4) p.src = url;
   $('#playerEmpty').textContent = x ? '' : lib.length ? 'Chọn một đoạn bên dưới để xem.' : 'Chưa có đoạn ghi nào trên máy này. Bấm nút ghi ở một camera, đoạn ghi sẽ hiện tại đây.';
-  $('#playName').textContent = x ? `${fullName(x.ch)}, ${hm(x.time)}` : ''; $('#playbar').hidden = !x; $('#step').hidden = !mp4; $('#speed').parentElement.hidden = !mp4; if (x) $('#download').href = url + '?dl'; drawLib();
+  $('#playName').textContent = x ? `${fullName(x.ch)}, ${hm(x.time)}` : ''; $('#playbar').hidden = !x; $('#step').hidden = !mp4; for (const b of document.querySelectorAll('[data-vskip]')) b.hidden = !mp4; $('#speed').parentElement.hidden = !mp4; if (x) $('#download').href = url + '?dl'; drawLib();
 }
 $('#day').onchange = () => play(null); $('#folder').onclick = () => post('openfolder');
+for (const b of document.querySelectorAll('[data-vskip]')) b.onclick = () => { const v = $('#video'); v.currentTime = Math.max(0, Math.min((v.duration || 0) - 0.1, v.currentTime + +b.dataset.vskip)); };
 $('#speed').onchange = (e) => { $('#video').playbackRate = $('#video').defaultPlaybackRate = +e.target.value; }; $('#step').onclick = () => { $('#video').pause(); $('#video').currentTime += 0.04; };
 $('#video').onended = () => { const n = lib.filter((x) => x.type === 'mp4' && cur && x.ch === +cur.slice(2, cur.indexOf('_')) && x.file > cur).pop(); if (n && n.day === $('#day').value) play(n); };
 $('#video').onerror = () => { if ($('#video').getAttribute('src')) toast('Không phát được đoạn này'); };
@@ -393,7 +409,7 @@ function redraw() {
     if (fresh) layout(); else for (const t of tiles.values()) t.label();
     if (view === 'library') { if (fresh) { if (!dvr) showSrc(src); } else if (src === 'pc') loadLib(); }
     if (view === 'config' && fresh) openConfig();
-    $('#dExport').disabled = !!s.exporting; $('#dExport').textContent = s.exporting ? `Đang tải ${s.exporting.pct}%` : 'Tải từ giờ đang xem';
+    $('#dExport').disabled = !!s.exporting; $('#dExport').textContent = s.exporting ? `Đang tải ${s.exporting.pct}%` : 'Tải về'; $('#dStop').hidden = !s.exporting;
   } else {
     closeTiles(); stopDvr(); closeConfig(); const j = s.job, busy = j.phase === 'detecting'; $('#progress').hidden = !busy; form.querySelector('.primary').disabled = busy; $('#formBack').hidden = !s.devices.length;
     $('#log').replaceChildren(...j.log.map((l) => el('li', '', l))); $('#log').scrollTop = 1e6; $('#loginError').hidden = !sent || j.phase !== 'error'; $('#loginError').textContent = j.message;

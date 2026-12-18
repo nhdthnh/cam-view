@@ -130,13 +130,17 @@
         <button id="dPause">Tạm dừng</button>
         <button data-skip="-60">−1 phút</button><button data-skip="-10">−10 giây</button><button data-skip="10">+10 giây</button><button data-skip="60">+1 phút</button>
         <label>Tốc độ <select id="dSpeed"><option value="0.5">0,5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option><option value="8">8×</option></select></label>
+        <button id="dSound" aria-pressed="false" title="Nghe tiếng của bản ghi. Chỉ có tiếng khi xem ở tốc độ 1×.">Nghe tiếng</button>
       </div>
       <div id="dTrack" title="Bấm để nhảy tới giờ"><i></i><span></span></div>
       <div class="hours" id="dHours"></div>
       <div class="bar">
         <button id="dShot">Chụp ảnh</button>
-        <label>Tải về máy <select id="dLen"><option value="60">1 phút</option><option value="300" selected>5 phút</option><option value="900">15 phút</option><option value="3600">1 giờ</option></select></label>
-        <button id="dExport">Tải từ giờ đang xem</button>
+        <label title="Tải bản ghi trên đầu ghi về máy thành MP4, mỗi giờ một tệp. Tối đa 7 ngày một lần.">Tải về máy từ <input type="datetime-local" id="dFrom" step="1"></label>
+        <label>đến <input type="datetime-local" id="dTo" step="1"></label>
+        <button id="dHere" title="Đặt giờ bắt đầu là giờ đang xem, kết thúc sau 5 phút">Giờ đang xem</button>
+        <button id="dExport">Tải về</button>
+        <button id="dStop" hidden>Dừng tải</button>
         <strong id="dNow"></strong>
       </div>
     </div>
@@ -149,6 +153,7 @@
     <div id="playbar">
       <strong id="playName"></strong>
       <label>Tốc độ <select id="speed"><option value="0.25">0,25×</option><option value="0.5">0,5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option><option value="8">8×</option></select></label>
+      <button data-vskip="-60">−1 phút</button><button data-vskip="-10">−10 giây</button><button data-vskip="10">+10 giây</button><button data-vskip="60">+1 phút</button>
       <button id="step">Từng khung</button>
       <a id="download" class="btn" download>Tải về</a>
       <button id="remove">Xoá</button>

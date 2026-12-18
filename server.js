@@ -41,7 +41,7 @@ function state(u) {
     me: { name: u.name, admin: u.admin, login: users.on(), rights: u.admin ? null : u.rights || {} },
     job: u.admin ? job : { phase: 'idle', message: '', log: [] }, names: only({ ...names, ...Object.fromEntries(Object.entries(cfg.names).filter((x) => x[1])) }),
     devices: all.filter((d) => u.admin || deny(d).length < d.channels).map((d) => ({ deny: deny(d), ptz: ptz.can(d), talk: talk.can(d), id: d.id, label: d.label || '', status: d.status, error: d.error, saved: !!(d.pass || d.secret), host: d.host, httpPort: d.httpPort, rtspPort: d.rtspPort, user: u.admin ? d.user : '', channels: d.channels, hidden: hiddenOf(d), kind: [d.name, d.model].filter(Boolean).join(' '), custom: d.custom || '', playback: canPlay(d), realtime: !isIcatch(d), config: isIcatch(d) || brandcfg.can(d) })),
-    exporting: exporting && see(exporting.ch) && { ch: exporting.ch, pct: exporting.pct },
+    exporting: exporting && see(exporting.ch) && { ch: exporting.ch, pct: exporting.pct, from: exporting.from, to: exporting.to },
     recording: only(Object.fromEntries([...recorders].map(([ch, r]) => [ch, { since: r.since, live: !!r.mp4, error: r.error || '' }]))),
   };
 }
@@ -119,17 +119,18 @@ class Viewer {
 
 // ---------- xem lại từ ổ cứng đầu ghi ----------
 class Playback {
-  constructor(w, n, at) {
-    const d = devs.get(devOf(n)); this.n = n; this.w = w; this.speed = 1; this.q = []; this.v = new Viewer(w, { add() {}, remove: () => this.stop() });
+  constructor(w, n, at, sound) {
+    const d = devs.get(devOf(n)); this.n = n; this.w = w; this.speed = 1; this.q = []; this.v = new Viewer(w, { add() {}, remove: () => this.stop() }, sound);
     this.r = openReader(d, chOf(n), at, Math.floor(Date.now() / 1000) - 5); playbacks.add(this); this.v.onStatus({ state: 'connecting' });
-    this.r.on('config', (c) => this.put({ c })); this.r.on('video', (f) => this.put({ f })); this.r.on('done', (why) => this.put({ why: why || 'Đã xem tới hiện tại.' }));
+    this.r.on('config', (c) => this.put({ c })); this.r.on('video', (f) => this.put({ f })); this.r.on('audio', (a) => this.put({ a })); this.r.on('done', (why) => this.put({ why: why || 'Đã xem tới hiện tại.' }));
     w.on('message', (m) => { if (m === 'pause') { this.paused = true; clearTimeout(this.t); this.t = null; } else if (m === 'play') { this.paused = false; this.due = 0; this.run(); } else if (m.startsWith('speed:')) this.speed = Math.min(16, Math.max(0.25, +m.slice(6) || 1)); });
   }
   put(x) { this.q.push(x); if (this.q.length > 200) this.r.hold(true); if (!this.t && !this.paused) this.run(); }
   run() {
     this.t = null;
     while (this.q.length && !this.paused && !this.dead) {
-      const { c, f, why } = this.q[0], now = performance.now();
+      const { c, f, a, why } = this.q[0], now = performance.now();
+      if (a) { if (this.speed === 1) this.v.onAudio(a); this.q.shift(); continue; } // tua nhanh, chậm thì tắt tiếng
       if (f) {
         const wait = (this.due || now) - now; if (wait > 3) { this.t = setTimeout(() => this.run(), wait); return; }
         const n = this.q.find((x, i) => i && x.f); this.due = Math.max(this.due || now, now - 200) + Math.min(2000, n ? (n.f.ts - f.ts) / 90 : 40) / this.speed;
@@ -142,21 +143,26 @@ class Playback {
 }
 const playbacks = new Set();
 // Chép một đoạn từ đầu ghi về máy thành MP4.
+// Khoảng dài được chia mỗi giờ một tệp, để tệp không quá lớn và lỡ dừng giữa chừng thì các giờ đã xong vẫn còn.
 function exportClip(ch, beg, secs) {
-  const d = devs.get(devOf(ch));
+  const d = devs.get(devOf(ch)), end = beg + secs;
   if (exporting) throw new Error('Đang tải một đoạn khác, hãy chờ xong'); if (!canPlay(d) || d.status !== 'ready') throw new Error('Đầu ghi này chưa hỗ trợ tải bản ghi');
-  const base = `CH${String(ch).padStart(2, '0')}_${stamp(beg * 1000)}`, r = openReader(d, chOf(ch), beg, beg + secs), x = (exporting = { ch, pct: 0, r }); let m = null, cfgNow = null;
-  r.on('config', (c) => { if (m) return; cfgNow = c; });
-  r.on('video', (f) => {
-    if (!m && f.key) m = new Mp4Writer(path.join(MEDIA, base + '.part'), cfgNow); if (!m) return; if (m.error) { r.stop(); return done('Không ghi được vào ổ đĩa'); }
-    m.add(f); const p = Math.min(99, Math.floor(((f.wall - beg) / secs) * 100)); if (p > x.pct) { x.pct = p; push(); }
-    if (m.out.writableLength > 32e6) { r.hold(true); m.out.once('drain', () => r.hold(false)); }
-  });
-  const done = (why) => {
-    exporting = null; if (!m) { notice(why || 'Đầu ghi không có bản ghi ở thời điểm này.'); return push(); }
-    const p = m.finish().then((s) => fs.promises.rename(m.file, path.join(MEDIA, `${base}_${Math.max(1, Math.round(s))}.mp4`))).then(() => notice('Đã tải xong đoạn ghi về máy'), (e) => notice('Không lưu được: ' + e.message)).finally(() => { closing.delete(p); push(); }); closing.add(p);
+  const x = (exporting = { ch, pct: 0, from: beg, to: end }); let at = beg, files = 0, stopped = false, m = null, r = null, base = '', why = '';
+  const close = () => { const w = m; m = null; if (!w) return Promise.resolve(); const b = base, p = w.finish().then((s) => fs.promises.rename(w.file, path.join(MEDIA, `${b}_${Math.max(1, Math.round(s))}.mp4`))).then(() => { files++; }, (e) => { why = 'Không lưu được: ' + e.message; }).finally(() => closing.delete(p)); closing.add(p); return p; };
+  const all = () => { if (exporting === x) exporting = null; notice(files ? `Đã tải xong ${files} tệp về máy${stopped ? ' (đã dừng giữa chừng)' : ''}` : why || (stopped ? 'Đã dừng tải' : 'Đầu ghi không có bản ghi trong khoảng này.')); push(); };
+  const part = () => {
+    if (stopped) return; if (at >= end) return all(); const from = at, to = Math.min(end, from + 3600); let cfgNow = null;
+    base = `CH${String(ch).padStart(2, '0')}_${stamp(from * 1000)}`; r = x.r = openReader(d, chOf(ch), from, to);
+    r.on('config', (c) => { cfgNow = c; if (m && m.cfg && m.cfg.codec !== c.codec) close(); });
+    r.on('video', (f) => {
+      if (stopped) return; if (!m && f.key && cfgNow) { base = `CH${String(ch).padStart(2, '0')}_${stamp((f.wall || from) * 1000)}`; m = new Mp4Writer(path.join(MEDIA, base + '.part'), cfgNow); m.cfg = cfgNow; } if (!m) return;
+      if (m.error) { why = 'Không ghi được vào ổ đĩa'; stopped = true; r.stop(); return close().then(all); }
+      m.add(f); const p = Math.min(99, Math.floor(((f.wall - beg) / secs) * 100)); if (p > x.pct) { x.pct = p; push(); }
+      if (m.out.writableLength > 32e6) { r.hold(true); m.out.once('drain', () => r.hold(false)); }
+    });
+    r.on('done', (w) => { if (stopped) return; if (!files && !m && w && !/bản ghi/.test(w)) why = w; close().then(() => { at = to; x.pct = Math.max(x.pct, Math.floor(((to - beg) / secs) * 100)); push(); part(); }); });
   };
-  x.cancel = () => { r.stop(); done(''); }; r.on('done', done); push();
+  x.cancel = () => { if (stopped) return; stopped = true; if (r) r.stop(); close().then(all); }; part(); push();
 }
 const notice = (text) => { for (const w of watchers) w.send(JSON.stringify({ notice: text })); };
 
@@ -330,7 +336,8 @@ const api = {
   },
   rename: async (b) => { cfg.names[channel(b.ch)] = String(b.name || '').trim().slice(0, 40); saveCfg(); push(); },
   record: async (b) => { const ch = channel(b.ch), r = recorders.get(ch); if (b.on && !r) recorders.set(ch, new Recorder(ch)); else if (!b.on && r) r.stop(); push(); },
-  export: async (b) => { const beg = Math.floor(+b.at), secs = Math.min(3600, Math.max(10, Math.floor(+b.secs))); if (!(beg > 0) || !(secs > 0)) throw new Error('Thời gian không hợp lệ'); exportClip(channel(b.ch), beg, secs); },
+  export: async (b) => { const beg = Math.floor(+b.at), to = b.to ? Math.min(Math.floor(+b.to), Math.floor(Date.now() / 1000) - 5) : beg + Math.min(3600, Math.max(10, Math.floor(+b.secs))), secs = to - beg; if (!(beg > 0) || !(secs >= 10)) throw new Error('Giờ kết thúc phải sau giờ bắt đầu ít nhất 10 giây, và trước bây giờ'); if (secs > 7 * 86400) throw new Error('Mỗi lần tải tối đa 7 ngày'); exportClip(channel(b.ch), beg, secs); return { realtime: !isIcatch(devs.get(devOf(channel(b.ch)))) }; },
+  exportstop: async (b, me) => { if (exporting && (me.admin || users.sees(me, exporting.ch))) exporting.cancel(); },
   openfolder: async () => { spawn('explorer.exe', [MEDIA], { detached: true, stdio: 'ignore' }).unref(); },
   remove: async (b) => { fs.unlinkSync(mediaFile(b.file)); },
   update: async () => { if (!EXE && !process.env.CAMVIEW_UPDATE_API) throw new Error('Bản chạy từ mã nguồn không tự cập nhật'); if (recorders.size || exporting) throw new Error('Đang ghi hình hoặc đang tải bản ghi. Hãy dừng rồi cập nhật.'); update.install(path.join(DATA, 'update'), quit).catch(() => {}); },
@@ -352,7 +359,7 @@ async function ptzLog(d, n, what, fn, show) {
   const l = `${d.brand || d.name || ''} camera ${n}: ${String(what).slice(0, 40)} -> ${t}`; if (l !== lastLog) { lastLog = l; let old = ''; try { old = fs.readFileSync(PTZLOG, 'utf8'); } catch {} try { fs.writeFileSync(PTZLOG, old.split('\n').filter(Boolean).slice(-300).concat(`${new Date().toLocaleString('sv-SE')} ${l}`, '').join('\n')); } catch {} }
   if (t.startsWith('LỖI')) throw new Error(t.slice(4)); return r;
 }
-const OPEN_API = { ptz: 'ptz', ptzinfo: 'ptz', ptzpreset: 'ptz', record: 'record', export: 'playback', quit: '', mypass: '' };
+const OPEN_API = { ptz: 'ptz', ptzinfo: 'ptz', ptzpreset: 'ptz', record: 'record', export: 'playback', exportstop: 'playback', quit: '', mypass: '' };
 const NOPE = 'Tài khoản của bạn không có quyền này';
 function allow(me, call, ch) { if (me.admin) return; if (!Object.hasOwn(OPEN_API, call) || (OPEN_API[call] && (!users.may(me, OPEN_API[call]) || !users.sees(me, ch)))) throw new Error(NOPE); }
 // Mức dùng máy tính: phần trăm CPU từ lần hỏi trước, RAM, ổ lưu bản ghi.
@@ -421,7 +428,7 @@ server.on('upgrade', (req, sock) => {
     } else if (u.pathname === '/ws/talk') {
       const n = channel(u.searchParams.get('ch')); if (!users.may(me, 'talk')) throw new Error('talk'); speak(open(), n, online(n));
     } else if (u.pathname === '/ws/playback') {
-      const ch = channel(u.searchParams.get('ch')), d = devs.get(devOf(ch)); if (!users.may(me, 'playback') || !canPlay(d) || d.status !== 'ready') throw new Error('playback'); const at = Math.floor(+u.searchParams.get('at')); if (!(at > 0)) throw new Error('at'); new Playback(open(), ch, at);
+      const ch = channel(u.searchParams.get('ch')), d = devs.get(devOf(ch)); if (!users.may(me, 'playback') || !canPlay(d) || d.status !== 'ready') throw new Error('playback'); const at = Math.floor(+u.searchParams.get('at')); if (!(at > 0)) throw new Error('at'); new Playback(open(), ch, at, users.may(me, 'sound'));
     } else sock.destroy();
   } catch { sock.destroy(); }
 });
