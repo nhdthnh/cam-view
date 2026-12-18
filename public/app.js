@@ -82,7 +82,7 @@ class Tile {
   }
   url(stream) { return `ws://${location.host}/ws/live?ch=${this.ch}&s=${stream}`; }
   close() {
-    clearTimeout(this.again); const w = this.ws; this.ws = null; if (w) { w.onclose = null; w.close(); }
+    clearTimeout(this.again); clearTimeout(this.retryT); const w = this.ws; this.ws = null; if (w) { w.onclose = null; w.close(); }
     this.reset(); if (this.frame) { this.frame.close(); this.frame = null; } this.stream = null;
   }
   reset() { if (this.aac && this.aac.state !== 'closed') this.aac.close(); this.aac = null; if (this.dec && this.dec.state !== 'closed') this.dec.close(); this.dec = null; this.needKey = true; }
@@ -96,10 +96,18 @@ class Tile {
     this.reset(); if (!window.VideoDecoder) return this.say('error', 'Trình duyệt này quá cũ, hãy dùng Edge hoặc Chrome mới.');
     const d = (this.dec = new VideoDecoder({
       output: (f) => { if (this.dec !== d) return f.close(); if (this.frame) this.frame.close(); else requestAnimationFrame(() => this.draw()); this.frame = f; },
-      error: (e) => { if (this.dec !== d) return; this.dec = null; this.needKey = true; if (e.name === 'NotSupportedError') this.say('error', this.unsupported()); else { this.broken = (this.broken || 0) + 1; if (this.broken < 5) this.setup(); else this.say('error', 'Không giải mã được hình của camera này.'); } },
+      // Card màn hình hết chỗ giải mã (thường khi mở nhiều ô): H.264 chuyển sang giải bằng phần mềm; vẫn hỏng thì báo rõ và tự thử lại sau 10 giây, không bỏ hẳn.
+      error: (e) => {
+        if (this.dec !== d) return; this.dec = null; this.needKey = true; const avc = /^avc/.test(this.cfg.codec);
+        if (e.name === 'NotSupportedError' && !(avc && !this.soft)) return this.say('error', this.unsupported());
+        this.errAt = performance.now(); this.broken = (this.broken || 0) + 1; if (avc && !this.soft && (this.broken >= 2 || e.name === 'NotSupportedError')) { this.soft = true; this.broken = 0; }
+        if (this.broken < 5) return this.setup();
+        this.say('error', `Không giải mã được hình (${/^hev/.test(this.cfg.codec) ? 'H.265' : 'H.264'}: ${e.message || e.name}). ${/^hev/.test(this.cfg.codec) ? 'Máy này chỉ giải H.265 bằng card màn hình; mở ít ô hơn hoặc đổi luồng phụ sang H.264.' : 'Hãy mở ít ô hơn.'} Tự thử lại sau 10 giây…`);
+        clearTimeout(this.retryT); this.retryT = setTimeout(() => { if (this.ws && this.cfg) { this.broken = 0; this.soft = false; this.setup(); } }, 10000);
+      },
     }));
     const { codec, width, height } = this.cfg; // phải báo cỡ hình: với H.265, Edge không tự đọc mà coi là 1280x720 rồi cắt mất phần còn lại
-    try { d.configure({ codec, optimizeForLatency: true, ...(width > 0 && height > 0 ? { codedWidth: width, codedHeight: height } : {}) }); } catch { this.dec = null; this.say('error', this.unsupported()); }
+    try { d.configure({ codec, optimizeForLatency: true, ...(this.soft ? { hardwareAcceleration: 'prefer-software' } : {}), ...(width > 0 && height > 0 ? { codedWidth: width, codedHeight: height } : {}) }); } catch { this.dec = null; this.say('error', this.unsupported()); }
   }
   unsupported() { return /^hev/.test(this.cfg.codec) ? 'Máy này chưa giải mã được H.265. Hãy đổi luồng của camera sang H.264.' : 'Không hỗ trợ chuẩn hình ' + this.cfg.codec; }
   data(buf) {
@@ -113,7 +121,7 @@ class Tile {
   draw() {
     const f = this.frame; this.frame = null; if (!f) return;
     if (this.canvas.width !== f.displayWidth || this.canvas.height !== f.displayHeight) { this.canvas.width = f.displayWidth; this.canvas.height = f.displayHeight; }
-    this.g.drawImage(f, 0, 0); f.close(); this.frames++; this.broken = 0;
+    this.g.drawImage(f, 0, 0); f.close(); this.frames++; if (!this.broken || performance.now() - this.errAt > 5000) { this.broken = 0; clearTimeout(this.retryT); }
     if (this.state !== 'playing') this.say('playing', '');
   }
   shot() {
