@@ -48,11 +48,11 @@ class Tile {
     this.canvas = el('canvas'); this.g = this.canvas.getContext('2d', { alpha: false, desynchronized: true });
     this.cap = el('div', 'cap'); this.stat = el('div', 'stat'); this.msg = el('div', 'msg', 'Đang kết nối…');
     const tools = el('div', 'tools');
-    this.bSound = icon('sound', 'Nghe âm thanh', () => setSound(soundCh === ch ? 0 : ch)); this.bSound.hidden = true;
+    this.bSound = icon('sound', 'Nghe âm thanh', () => setSound(soundCh === ch ? 0 : ch)); this.bSound.hidden = true; this.vol = volSlider(); this.vol.hidden = true;
     this.bRec = icon('rec', 'Ghi hình', () => toggleRec(ch));
     this.zooms = [icon('zout', 'Thu nhỏ hình (Ctrl −)', () => this.zoomBy(1 / 1.5)), icon('zin', 'Phóng to hình (Ctrl +)', () => this.zoomBy(1.5))];
     this.zv = el('button', 'zv'); this.zv.hidden = true; this.zv.title = 'Về cỡ thường (Ctrl 0)'; this.zv.onclick = (e) => { e.stopPropagation(); this.zoomBy(0); };
-    tools.append(...this.zooms, this.bSound, icon('shot', 'Chụp ảnh', () => this.shot()), this.bRec, icon('one', 'Xem riêng / về lưới', () => setSolo(ch)));
+    tools.append(...this.zooms, this.vol, this.bSound, icon('shot', 'Chụp ảnh', () => this.shot()), this.bRec, icon('one', 'Xem riêng / về lưới', () => setSolo(ch)));
     this.bOut = icon('close', 'Bỏ khỏi view', () => takeOut(ch)); tools.append(this.bOut);
     r.append(this.canvas, this.msg, this.cap, this.stat, this.zv, tools, sizer(this));
     r.onclick = () => select(ch); r.ondblclick = (e) => { if (!e.target.closest('button')) setSolo(ch); };
@@ -89,7 +89,7 @@ class Tile {
   say(state, text) { this.state = state; this.msg.textContent = text || ''; this.msg.hidden = !text; markCam(this.ch, state); }
   hears() { return soundCh === this.ch; }
   info(m) {
-    if (m.codec) { this.cfg = m; this.setup(); this.bSound.hidden = !m.audio || !can('sound'); if (this.ch === P.ch) panelSync(); if (soundCh === this.ch) this.ws.send('audio1'); }
+    if (m.codec) { this.cfg = m; this.setup(); this.bSound.hidden = !m.audio || !can('sound'); this.vol.hidden = soundCh !== this.ch || this.bSound.hidden; if (this.ch === P.ch) panelSync(); if (soundCh === this.ch) this.ws.send('audio1'); }
     else if (m.state === 'error') { this.reset(); this.say('error', 'Không có hình. ' + m.text + '. Đang thử lại…'); }
     else if (m.state === 'connecting') this.say('connecting', 'Đang kết nối…');
   }
@@ -131,7 +131,7 @@ class Tile {
   }
   label() {
     const dv = devOf(this.ch); this.cap.replaceChildren(camName(this.ch), ...(dv && S.devices.length > 1 ? [el('small', '', devName(dv))] : [])); this.root.title = fullName(this.ch); const r = S.recording[this.ch];
-    this.bRec.hidden = !can('record'); this.bRec.setAttribute('aria-pressed', !!r); this.bRec.classList.toggle('rec', !!r); this.bSound.setAttribute('aria-pressed', soundCh === this.ch);
+    this.bRec.hidden = !can('record'); this.bRec.setAttribute('aria-pressed', !!r); this.bRec.classList.toggle('rec', !!r); this.bSound.setAttribute('aria-pressed', soundCh === this.ch); this.vol.hidden = soundCh !== this.ch || this.bSound.hidden;
     this.root.classList.toggle('sel', selected === this.ch && !solo);
   }
   tick(sec) {
@@ -282,7 +282,7 @@ class DvrTile extends Tile {
 }
 let dvr = null, dPaused = false, dSound = false;
 // Tiếng khi xem lại: camera phải có micro; tua nhanh hoặc chậm thì đầu bên kia tự tắt tiếng.
-function drawDvrSound() { const b = $('#dSound'), has = !!(dvr && dvr.cfg && dvr.cfg.audio); b.hidden = !can('sound'); b.disabled = !!dvr && !!dvr.cfg && !has; b.title = dvr && dvr.cfg && !has ? 'Bản ghi này không có tiếng (camera không có micro hoặc chưa bật ghi tiếng)' : 'Nghe tiếng của bản ghi. Chỉ có tiếng khi xem ở tốc độ 1×.'; b.setAttribute('aria-pressed', dSound); b.textContent = dSound ? 'Tắt tiếng' : 'Nghe tiếng'; }
+function drawDvrSound() { const b = $('#dSound'), has = !!(dvr && dvr.cfg && dvr.cfg.audio); b.hidden = !can('sound'); b.disabled = !!dvr && !!dvr.cfg && !has; b.title = dvr && dvr.cfg && !has ? 'Bản ghi này không có tiếng (camera không có micro hoặc chưa bật ghi tiếng)' : 'Nghe tiếng của bản ghi. Chỉ có tiếng khi xem ở tốc độ 1×.'; b.setAttribute('aria-pressed', dSound); b.textContent = dSound ? 'Tắt tiếng' : 'Nghe tiếng'; $('#dVol').hidden = b.hidden || b.disabled || !dSound; }
 $('#dSound').onclick = () => { dSound = !dSound; if (dSound) { if (!actx) { actx = new AudioContext(); gain = actx.createGain(); gain.gain.value = volume(); gain.connect(actx.destination); } actx.resume(); } if (dvr && dvr.ws && dvr.ws.readyState === 1) dvr.ws.send(dSound ? 'audio1' : 'audio0'); drawDvrSound(); };
 const dayOf = (t) => { const d = new Date(t * 1000); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; }, clockOf = (t) => new Date(t * 1000).toTimeString().slice(0, 8);
 const wanted = () => Math.floor(new Date(`${$('#dDay').value}T${$('#dTime').value || '00:00:00'}`).getTime() / 1000);

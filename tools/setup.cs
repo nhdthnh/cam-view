@@ -14,9 +14,11 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("CamView")]
 [assembly: AssemblyProduct("CamView")]
+[assembly: AssemblyCompany("ThanhNhuDinh")]
+[assembly: AssemblyCopyright("Copyright © 2026 ThanhNhuDinh")]
 
 static class App {
-    public const string Exe = "CamView.exe", Unins = "Go cai dat CamView.exe", Key = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\CamView", Origin = "http://127.0.0.1:8686";
+    public const string Exe = "CamView.exe", Unins = "Go cai dat CamView.exe", Key = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\CamView", Origin = "http://127.0.0.1:8686", Author = "ThanhNhuDinh", Copyright = "Bản quyền © 2026 ThanhNhuDinh";
     static string In(Environment.SpecialFolder f) { return Path.Combine(Environment.GetFolderPath(f), "CamView.lnk"); }
     public static string Desktop { get { return In(Environment.SpecialFolder.DesktopDirectory); } }
     public static string Menu { get { return In(Environment.SpecialFolder.Programs); } }
@@ -82,7 +84,8 @@ class Base : Form {
         Icon = Icon.ExtractAssociatedIcon(Assembly.GetExecutingAssembly().Location);
         var top = new Panel { Size = new Size(520, 72), BackColor = Color.White };
         top.Controls.Add(new PictureBox { Image = Icon.ToBitmap(), Location = new Point(24, 20), Size = new Size(32, 32), SizeMode = PictureBoxSizeMode.Zoom }); top.Controls.Add(Head); top.Controls.Add(Sub);
-        Body.Controls.AddRange(new Control[] { Bar, Step, Text2 }); Controls.AddRange(new Control[] { top, Body, Ok, Cancel });
+        Body.Controls.AddRange(new Control[] { Bar, Step, Text2 }); var credit = new Label { Text = "© ThanhNhuDinh", Location = new Point(22, 355), AutoSize = true, ForeColor = Color.FromArgb(140, 140, 140), Font = new Font("Segoe UI", 7.5f) };
+        Controls.AddRange(new Control[] { top, Body, Ok, Cancel, credit });
         AcceptButton = Ok; CancelButton = Cancel; Cancel.Click += (s, e) => Close(); FormClosing += (s, e) => { if (Busy) e.Cancel = true; };
     }
     protected void Say(string head, string sub) { Head.Text = head; Sub.Text = sub; }
@@ -196,7 +199,7 @@ class Installer : Base {
         say("Đang tạo shortcut...", 92);
         Put(App.Desktop, exe, o.Desktop); Put(App.Menu, exe, o.Menu); Put(App.Startup, exe, o.Auto);
         using (var k = Registry.CurrentUser.CreateSubKey(App.Key)) {
-            k.SetValue("DisplayName", "CamView"); k.SetValue("DisplayVersion", Application.ProductVersion); k.SetValue("Publisher", "CamView"); k.SetValue("DisplayIcon", exe); k.SetValue("InstallLocation", o.Dir);
+            k.SetValue("DisplayName", "CamView"); k.SetValue("DisplayVersion", Application.ProductVersion); k.SetValue("Publisher", App.Author); k.SetValue("Contact", App.Author); k.SetValue("Comments", "CamView - " + App.Copyright); k.SetValue("RegOwner", App.Author); k.SetValue("DisplayIcon", exe); k.SetValue("InstallLocation", o.Dir);
             k.SetValue("UninstallString", "\"" + un + "\""); k.SetValue("QuietUninstallString", "\"" + un + "\" /S"); k.SetValue("EstimatedSize", (int)(size / 1024), RegistryValueKind.DWord); k.SetValue("NoModify", 1, RegistryValueKind.DWord); k.SetValue("NoRepair", 1, RegistryValueKind.DWord);
         }
         say("Xong", 100);

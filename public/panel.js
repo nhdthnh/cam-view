@@ -31,6 +31,14 @@ async function talkStart(ch, show) {
   } catch (e) { end(e.message); }
 }
 const volume = () => pref.volume ?? 1;
+// Thanh kéo âm lượng dùng chung: kéo ở đâu thì mọi thanh khác cùng chạy theo.
+function setVolume(x) { pref.volume = x; savePref(); if (gain && !talkNow) gain.gain.value = x; for (const v of document.querySelectorAll('input.vol')) if (+v.value !== x) v.value = x; }
+function volSlider() {
+  const v = el('input', 'vol'); v.type = 'range'; v.min = 0; v.max = 2; v.step = 0.05; v.value = volume(); v.title = 'Âm lượng'; v.setAttribute('aria-label', 'Âm lượng'); v.draggable = false;
+  v.oninput = () => setVolume(+v.value); v.onclick = v.ondblclick = (e) => e.stopPropagation(); v.addEventListener('wheel', (e) => { e.preventDefault(); e.stopPropagation(); setVolume(Math.min(2, Math.max(0, Math.round((volume() + (e.deltaY < 0 ? 0.1 : -0.1)) * 20) / 20))); }, { passive: false });
+  v.ondragstart = (e) => { e.preventDefault(); e.stopPropagation(); }; v.onpointerdown = (e) => e.stopPropagation(); return v;
+}
+$('#dVol').replaceWith(Object.assign(volSlider(), { id: 'dVol', hidden: true }));
 
 // ---------- vẽ bảng ----------
 function panelSync() { // gọi mỗi khi đổi camera đang chọn hoặc trạng thái đầu ghi
@@ -76,7 +84,7 @@ function drawPresets(box, ch) {
 }
 function drawSound(box, ch, d) {
   const kids = []; if (can('sound')) {
-    const b = el('button'); b.id = 'pListen'; b.type = 'button'; b.onclick = () => { setSound(soundCh === ch ? 0 : ch); panelSound(tiles.get(ch)); }; const v = el('input'); v.type = 'range'; v.min = 0; v.max = 2; v.step = 0.05; v.value = volume(); v.oninput = () => { pref.volume = +v.value; savePref(); if (gain) gain.gain.value = pref.volume; }; const l = el('label', 'line', 'Âm lượng'); l.append(v); const no = el('p', 'hint', 'Luồng hình này không có tiếng. Camera cần có micro và đã bật tiếng.'); no.id = 'pNoSound'; kids.push(b, l, no);
+    const b = el('button'); b.id = 'pListen'; b.type = 'button'; b.onclick = () => { setSound(soundCh === ch ? 0 : ch); panelSound(tiles.get(ch)); }; const v = volSlider(); const l = el('label', 'line', 'Âm lượng'); l.append(v); const no = el('p', 'hint', 'Luồng hình này không có tiếng. Camera cần có micro và đã bật tiếng.'); no.id = 'pNoSound'; kids.push(b, l, no);
   }
   if (can('talk')) {
     if (!d.talk) kids.push(el('p', 'hint', 'CamView chưa nói được qua đầu ghi này.')); else { const b = el('button', 'talk', 'Giữ để nói'), st = el('p', 'hint'); st.setAttribute('role', 'status'); st.hidden = true; const show = (on, text) => { b.textContent = on || 'Giữ để nói'; st.hidden = !text; st.textContent = text || ''; }; holdButton(b, () => { if (talkNow) talkNow.end(); talkStart(ch, show); }, () => { if (talkNow) talkNow.end(); }); kids.push(b, st); }

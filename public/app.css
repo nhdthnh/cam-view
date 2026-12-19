@@ -313,3 +313,7 @@ input[type=range] { accent-color: var(--accent); padding: 0; }
 .uedit .all { font-weight: 600; margin-top: 6px; }
 .uedit .ticks { padding-left: 24px; }
 @media (max-width: 1250px) { #machine { display: none; } }
+#dVol { width: 110px; }
+.tile .tools input.vol { pointer-events: auto; align-self: center; width: 80px; height: 22px; padding: 0 6px; border-radius: 6px; background: #15191bd9; }
+#credit { color: var(--dim); font-size: 11px; opacity: .7; white-space: nowrap; user-select: none; }
+@media (max-width: 900px) { #credit { display: none; } }
