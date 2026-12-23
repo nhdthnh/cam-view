@@ -3,7 +3,7 @@ const http = require('http'), fs = require('fs'), path = require('path'), { spaw
 const { RtspClient, annexB } = require('./lib/rtsp'), { Mp4Writer } = require('./lib/mp4'), ws = require('./lib/ws'), { IcatchClient, Reader } = require('./lib/icatch'), conf = require('./lib/config'), dvr = require('./lib/dvr'), { reopen, playKind, RtspReader } = require('./lib/brands'), { discover } = require('./lib/discover'), { HikClient, HikReader, setTrace, restBridges, keepOnly, setBinDir } = require('./lib/hiksdk'), brandcfg = require('./lib/brandcfg');
 const { detect, checkLogin, fill } = require('./lib/detect'), vault = require('./lib/vault'), ptz = require('./lib/ptz'), talk = require('./lib/talk'), os = require('os');
 
-const PORT = +process.env.CAMVIEW_PORT || 8686, update = require('./lib/update');
+const PORT = +process.env.CAMVIEW_PORT || 8686, update = require('./lib/update'), { pickDir } = require('./lib/pickdir');
 // Khi là file exe: giao diện nằm trong exe, dữ liệu nằm cạnh exe (hoặc trong hồ sơ người dùng nếu chỗ đó không ghi được).
 const sea = require('node:sea'), EXE = sea.isSea();
 function exeData() { const d = path.join(path.dirname(process.execPath), 'data'); try { fs.mkdirSync(d, { recursive: true }); fs.accessSync(d, fs.constants.W_OK); return d; } catch { return path.join(process.env.LOCALAPPDATA || process.env.TEMP, 'CamView'); } }
@@ -144,18 +144,18 @@ class Playback {
 const playbacks = new Set();
 // Chép một đoạn từ đầu ghi về máy thành MP4.
 // Khoảng dài được chia mỗi giờ một tệp, để tệp không quá lớn và lỡ dừng giữa chừng thì các giờ đã xong vẫn còn.
-function exportClip(ch, beg, secs) {
+function exportClip(ch, beg, secs, dir = MEDIA) {
   const d = devs.get(devOf(ch)), end = beg + secs;
   if (exporting) throw new Error('Đang tải một đoạn khác, hãy chờ xong'); if (!canPlay(d) || d.status !== 'ready') throw new Error('Đầu ghi này chưa hỗ trợ tải bản ghi');
   const x = (exporting = { ch, pct: 0, from: beg, to: end }); let at = beg, files = 0, stopped = false, m = null, r = null, base = '', why = '';
-  const close = () => { const w = m; m = null; if (!w) return Promise.resolve(); const b = base, p = w.finish().then((s) => fs.promises.rename(w.file, path.join(MEDIA, `${b}_${Math.max(1, Math.round(s))}.mp4`))).then(() => { files++; }, (e) => { why = 'Không lưu được: ' + e.message; }).finally(() => closing.delete(p)); closing.add(p); return p; };
-  const all = () => { if (exporting === x) exporting = null; notice(files ? `Đã tải xong ${files} tệp về máy${stopped ? ' (đã dừng giữa chừng)' : ''}` : why || (stopped ? 'Đã dừng tải' : 'Đầu ghi không có bản ghi trong khoảng này.')); push(); };
+  const close = () => { const w = m; m = null; if (!w) return Promise.resolve(); const b = base, p = w.finish().then((s) => fs.promises.rename(w.file, path.join(dir, `${b}_${Math.max(1, Math.round(s))}.mp4`))).then(() => { files++; }, (e) => { why = 'Không lưu được: ' + e.message; }).finally(() => closing.delete(p)); closing.add(p); return p; };
+  const all = () => { if (exporting === x) exporting = null; notice(files ? `Đã lưu ${files} tệp vào ${dir}${stopped ? ' (đã dừng giữa chừng)' : ''}` : why || (stopped ? 'Đã dừng tải' : 'Đầu ghi không có bản ghi trong khoảng này.')); push(); };
   const part = () => {
     if (stopped) return; if (at >= end) return all(); const from = at, to = Math.min(end, from + 3600); let cfgNow = null;
     base = `CH${String(ch).padStart(2, '0')}_${stamp(from * 1000)}`; r = x.r = openReader(d, chOf(ch), from, to);
     r.on('config', (c) => { cfgNow = c; if (m && m.cfg && m.cfg.codec !== c.codec) close(); }); r.on('audio', (a) => { if (m && !stopped) m.addAudio(a); });
     r.on('video', (f) => {
-      if (stopped) return; if (!m && f.key && cfgNow) { base = `CH${String(ch).padStart(2, '0')}_${stamp((f.wall || from) * 1000)}`; m = new Mp4Writer(path.join(MEDIA, base + '.part'), cfgNow); m.cfg = cfgNow; } if (!m) return;
+      if (stopped) return; if (!m && f.key && cfgNow) { base = `CH${String(ch).padStart(2, '0')}_${stamp((f.wall || from) * 1000)}`; m = new Mp4Writer(path.join(dir, base + '.part'), cfgNow); m.cfg = cfgNow; } if (!m) return;
       if (m.error) { why = 'Không ghi được vào ổ đĩa'; stopped = true; r.stop(); return close().then(all); }
       m.add(f); const p = Math.min(99, Math.floor(((f.wall - beg) / secs) * 100)); if (p > x.pct) { x.pct = p; push(); }
       if (m.out.writableLength > 32e6) { r.hold(true); m.out.once('drain', () => r.hold(false)); }
@@ -337,7 +337,10 @@ const api = {
   },
   rename: async (b) => { cfg.names[channel(b.ch)] = String(b.name || '').trim().slice(0, 40); saveCfg(); push(); },
   record: async (b) => { const ch = channel(b.ch), r = recorders.get(ch); if (b.on && !r) recorders.set(ch, new Recorder(ch)); else if (!b.on && r) r.stop(); push(); },
-  export: async (b) => { const beg = Math.floor(+b.at), to = b.to ? Math.min(Math.floor(+b.to), Math.floor(Date.now() / 1000) - 5) : beg + Math.min(3600, Math.max(10, Math.floor(+b.secs))), secs = to - beg; if (!(beg > 0) || !(secs >= 10)) throw new Error('Giờ kết thúc phải sau giờ bắt đầu ít nhất 10 giây, và trước bây giờ'); if (secs > 7 * 86400) throw new Error('Mỗi lần tải tối đa 7 ngày'); exportClip(channel(b.ch), beg, secs); return { realtime: !isIcatch(devs.get(devOf(channel(b.ch)))) }; },
+  export: async (b) => { const beg = Math.floor(+b.at), to = b.to ? Math.min(Math.floor(+b.to), Math.floor(Date.now() / 1000) - 5) : beg + Math.min(3600, Math.max(10, Math.floor(+b.secs))), secs = to - beg; if (!(beg > 0) || !(secs >= 10)) throw new Error('Giờ kết thúc phải sau giờ bắt đầu ít nhất 10 giây, và trước bây giờ'); if (secs > 7 * 86400) throw new Error('Mỗi lần tải tối đa 7 ngày'); const ch = channel(b.ch), d = devs.get(devOf(ch)), busyNow = () => { if (exporting) throw new Error('Đang tải một đoạn khác, hãy chờ xong'); }; busyNow(); if (!canPlay(d) || d.status !== 'ready') throw new Error('Đầu ghi này chưa hỗ trợ tải bản ghi');
+    const last = cfg.saveDir && fs.existsSync(cfg.saveDir) ? cfg.saveDir : MEDIA, dir = await pickDir('Chọn nơi lưu video tải về', 'Lưu vào đây', last); if (!dir) return { cancelled: true };
+    const t = path.join(dir, `camview-${process.pid}.tmp`); try { fs.writeFileSync(t, ''); fs.unlinkSync(t); } catch { throw new Error('Không ghi được vào thư mục này, hãy chọn thư mục khác'); }
+    busyNow(); cfg.saveDir = dir; saveCfg(); exportClip(ch, beg, secs, dir); return { dir, realtime: !isIcatch(devs.get(devOf(channel(b.ch)))) }; },
   exportstop: async (b, me) => { if (exporting && (me.admin || users.sees(me, exporting.ch))) exporting.cancel(); },
   openfolder: async () => { spawn('explorer.exe', [MEDIA], { detached: true, stdio: 'ignore' }).unref(); },
   remove: async (b) => { fs.unlinkSync(mediaFile(b.file)); },

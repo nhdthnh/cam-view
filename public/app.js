@@ -317,7 +317,9 @@ $('#dHere').onclick = () => setRange(dvr ? dvr.at : wanted());
 $('#dExport').onclick = async () => {
   const a = fromLocal($('#dFrom').value), b = fromLocal($('#dTo').value); if (!(a > 0) || !(b > 0)) return toast('Hãy chọn giờ bắt đầu và kết thúc'); if (b - a < 10) return toast('Giờ kết thúc phải sau giờ bắt đầu');
   if (b - a > 7 * 86400) return toast('Mỗi lần tải tối đa 7 ngày'); const h = (b - a) / 3600;
-  try { const r = await post('export', { ch: +$('#dCam').value, at: a, to: b }); if (r.realtime && h >= 0.5) toast(`Đầu ghi này gửi bản ghi theo tốc độ thật: tải ${h >= 1 ? h.toFixed(1).replace('.0', '') + ' giờ' : Math.round(h * 60) + ' phút'} mất khoảng chừng ấy thời gian. Tệp nằm trong mục Trên máy.`); } catch {}
+  const x = $('#dExport'); x.disabled = true; x.textContent = 'Chọn nơi lưu…';
+  try { const r = await post('export', { ch: +$('#dCam').value, at: a, to: b }); if (r.cancelled) toast('Chưa tải: bạn chưa chọn nơi lưu'); else if (r.realtime && h >= 0.5) toast(`Đầu ghi này gửi bản ghi theo tốc độ thật: tải ${h >= 1 ? h.toFixed(1).replace('.0', '') + ' giờ' : Math.round(h * 60) + ' phút'} mất khoảng chừng ấy thời gian.`); } catch {}
+  x.disabled = !!S.exporting; if (!S.exporting) x.textContent = 'Tải về';
 };
 $('#dStop').onclick = () => S.exporting && confirm('Dừng tải? Các giờ đã tải xong vẫn được giữ.') && post('exportstop', { ch: S.exporting.ch }).catch(() => {});
 let src = 'dvr';
